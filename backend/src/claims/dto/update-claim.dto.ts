@@ -1,4 +1,8 @@
-import { PartialType } from '@nestjs/mapped-types';
-import { CreateClaimDto } from './create-claim.dto.js';
 
-export class UpdateClaimDto extends PartialType(CreateClaimDto) {}
+import { IsEnum } from 'class-validator';
+import { ClaimStatus } from '../entities/claim.entity.js';
+
+export class UpdateClaimDto {
+  @IsEnum(ClaimStatus)
+  status: ClaimStatus;
+}
