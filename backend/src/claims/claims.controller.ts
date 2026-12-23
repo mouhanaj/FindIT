@@ -2,8 +2,10 @@ import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/commo
 import { ClaimsService } from './claims.service.js';
 import { CreateClaimDto } from './dto/create-claim.dto.js';
 import { UpdateClaimDto } from './dto/update-claim.dto.js';
-
+import { UseGuards } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 @Controller('claims')
+@UseGuards(JwtAuthGuard)
 export class ClaimsController {
   constructor(private readonly claimsService: ClaimsService) {}
 
