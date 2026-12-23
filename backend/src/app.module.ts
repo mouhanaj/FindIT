@@ -9,6 +9,7 @@ import { AppService } from './app.service.js';
 import { UsersModule } from './users/users.module.js';
 import { ItemsModule } from './items/items.module.js';
 import { ClaimsModule } from './claims/claims.module.js';
+import { AuthModule } from './auth/auth.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -38,6 +39,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     UsersModule,
     ItemsModule,
     ClaimsModule,
+    AuthModule,
   ],
   controllers: [AppController],
   providers: [AppService],
