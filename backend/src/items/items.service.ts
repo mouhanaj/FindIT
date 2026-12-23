@@ -1,26 +1,70 @@
-import { Injectable } from '@nestjs/common';
+
+import {
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+
 import { CreateItemDto } from './dto/create-item.dto.js';
 import { UpdateItemDto } from './dto/update-item.dto.js';
+import { Item, ItemDocument } from './schemas/item.schema.js';
 
 @Injectable()
 export class ItemsService {
-  create(createItemDto: CreateItemDto) {
-    return 'This action adds a new item';
+  constructor(
+    @InjectModel(Item.name)
+    private readonly itemModel: Model<Item>,
+  ) {}
+
+  async create(createItemDto: CreateItemDto) {
+    const item = new this.itemModel(createItemDto);
+    return item.save();
   }
 
-  findAll() {
-    return `This action returns all items`;
+  async findAll() {
+    return this.itemModel
+      .find()
+      .populate('userId', 'fullName email')
+      .sort({ createdAt: -1 })
+      .exec();
   }
 
-  findOne(id: number) {
-    return `This action returns a #${id} item`;
+  async findOne(id: string) {
+    const item = await this.itemModel
+      .findById(id)
+      .populate('userId', 'fullName email')
+      .exec();
+
+    if (!item) {
+      throw new NotFoundException('Item not found');
+    }
+
+    return item;
   }
 
-  update(id: number, updateItemDto: UpdateItemDto) {
-    return `This action updates a #${id} item`;
+  async update(id: string, updateItemDto: UpdateItemDto) {
+    const item = await this.itemModel
+      .findByIdAndUpdate(id, updateItemDto, {
+        new: true,
+        runValidators: true,
+      })
+      .exec();
+
+    if (!item) {
+      throw new NotFoundException('Item not found');
+    }
+
+    return item;
   }
 
-  remove(id: number) {
-    return `This action removes a #${id} item`;
+  async remove(id: string) {
+    const item = await this.itemModel.findByIdAndDelete(id).exec();
+
+    if (!item) {
+      throw new NotFoundException('Item not found');
+    }
+
+    return { message: 'Item deleted successfully' };
   }
 }
