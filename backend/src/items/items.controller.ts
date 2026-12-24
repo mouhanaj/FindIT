@@ -1,40 +1,89 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  UseGuards,
+  Query,
+} from '@nestjs/common';
+
 import { ItemsService } from './items.service.js';
 import { CreateItemDto } from './dto/create-item.dto.js';
 import { UpdateItemDto } from './dto/update-item.dto.js';
-import { UseGuards } from '@nestjs/common';
+import { QueryItemsDto } from './dto/query-items.dto.js';
+import { ApiBearerAuth, ApiTags, ApiQuery, ApiOperation, ApiResponse } from '@nestjs/swagger';
+
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
+import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 
 @Controller('items')
 @UseGuards(JwtAuthGuard)
+@ApiBearerAuth('JWT-auth')
+@ApiTags('items')
 export class ItemsController {
   constructor(private readonly itemsService: ItemsService) {}
 
   @Post()
-  create(@Body() createItemDto: CreateItemDto) {
-    return this.itemsService.create(createItemDto);
+  @ApiOperation({ summary: 'Create an item owned by the authenticated user' })
+  @ApiResponse({ status: 201, description: 'Item created.' })
+  @ApiResponse({ status: 401, description: 'Authentication required.' })
+  create(
+    @Body() createItemDto: CreateItemDto,
+    @CurrentUser() user: { userId: string; role: string },
+  ) {
+    return this.itemsService.create(createItemDto, user.userId);
   }
 
-  @Get()
-  findAll() {
-    return this.itemsService.findAll();
-  }
+  @ApiQuery({ name: 'search', required: false })
+@ApiQuery({ name: 'category', required: false })
+@ApiQuery({ name: 'type', required: false, enum: ['LOST', 'FOUND'] })
+@ApiQuery({ name: 'status', required: false, enum: ['OPEN', 'CLAIMED', 'RESOLVED'] })
+@ApiQuery({ name: 'sort', required: false, enum: ['newest', 'oldest'] })
+@ApiQuery({ name: 'page', required: false, type: Number })
+@ApiQuery({ name: 'limit', required: false, type: Number })
+@Get()
+@ApiOperation({ summary: 'Search, filter, sort and paginate items' })
+@ApiResponse({ status: 200, description: 'Matching items and pagination metadata.' })
+@ApiResponse({ status: 401, description: 'Authentication required.' })
+findAll(@Query() queryItemsDto: QueryItemsDto) {
+  return this.itemsService.findAll(queryItemsDto);
+}
 
   @Get(':id')
-findOne(@Param('id') id: string) {
-  return this.itemsService.findOne(id);
-}
+  @ApiOperation({ summary: 'Get an item by ID' })
+  @ApiResponse({ status: 200, description: 'Item details.' })
+  @ApiResponse({ status: 400, description: 'Malformed item ID.' })
+  @ApiResponse({ status: 404, description: 'Item not found.' })
+  findOne(@Param('id') id: string) {
+    return this.itemsService.findOne(id);
+  }
 
   @Patch(':id')
-update(
-  @Param('id') id: string,
-  @Body() updateItemDto: UpdateItemDto,
-) {
-  return this.itemsService.update(id, updateItemDto);
-}
+  @ApiOperation({ summary: 'Update an item as its owner or an admin' })
+  @ApiResponse({ status: 200, description: 'Updated item.' })
+  @ApiResponse({ status: 403, description: 'Only the owner or an admin can update this item.' })
+  @ApiResponse({ status: 404, description: 'Item not found.' })
+  update(
+    @Param('id') id: string,
+    @Body() updateItemDto: UpdateItemDto,
+    @CurrentUser() user: { userId: string; role: string },
+  ) {
+    return this.itemsService.update(id, updateItemDto, user.userId, user.role);
+  }
 
- @Delete(':id')
-remove(@Param('id') id: string) {
-  return this.itemsService.remove(id);
-}
+  @Delete(':id')
+  @ApiOperation({ summary: 'Delete an item as its owner or an admin' })
+  @ApiResponse({ status: 200, description: 'Deletion confirmation.' })
+  @ApiResponse({ status: 403, description: 'Only the owner or an admin can delete this item.' })
+  @ApiResponse({ status: 404, description: 'Item not found.' })
+  remove(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId: string; role: string },
+  ) {
+    return this.itemsService.remove(id, user.userId, user.role);
+  }
 }

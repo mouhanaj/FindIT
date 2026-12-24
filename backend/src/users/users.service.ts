@@ -10,7 +10,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import * as bcrypt from 'bcrypt';
 
-import { User, UserDocument } from './schemas/user.schema.js';
+import { User, UserDocument, UserRole } from './schemas/user.schema.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
 
@@ -52,13 +52,37 @@ export class UsersService {
         password: hashedPassword,
       });
 
-      const { password: storedPassword, ...safeUser } = user.toObject();
+      const { password: _password, ...safeUser } = user.toObject();
 
       return safeUser;
     } catch (error) {
       if ((error as { code?: number }).code === 11000) {
         throw new ConflictException('Email already exists');
       }
+      throw error;
+    }
+  }
+
+  async createAdmin(createUserDto: CreateUserDto) {
+    const admins = await this.userModel.countDocuments({ role: UserRole.ADMIN }).exec();
+    if (admins > 0) {
+      throw new ConflictException('An admin account is already configured');
+    }
+    const existingUser = await this.userModel.findOne({ email: createUserDto.email.toLowerCase() });
+    if (existingUser) throw new ConflictException('Email already exists');
+
+    const password = await bcrypt.hash(createUserDto.password, 10);
+    try {
+      const user = await this.userModel.create({
+        fullName: createUserDto.fullName,
+        email: createUserDto.email.toLowerCase(),
+        password,
+        role: UserRole.ADMIN,
+      }) as UserDocument;
+      const { password: _password, ...safeUser } = user.toObject();
+      return safeUser;
+    } catch (error) {
+      if ((error as { code?: number }).code === 11000) throw new ConflictException('Email already exists');
       throw error;
     }
   }

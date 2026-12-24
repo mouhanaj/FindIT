@@ -5,6 +5,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { UsersService } from './users.service.js';
 import { UsersController } from './users.controller.js';
 import { User, UserSchema } from './schemas/user.schema.js';
+import { RolesGuard } from '../auth/guards/roles.guard.js';
 
 @Module({
   imports: [
@@ -13,7 +14,7 @@ import { User, UserSchema } from './schemas/user.schema.js';
     ]),
   ],
   controllers: [UsersController],
-  providers: [UsersService],
+  providers: [UsersService, RolesGuard],
   exports: [UsersService],
 })
 export class UsersModule {}

@@ -1,126 +1,161 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# FindIt API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+FindIt is a NestJS REST API for reporting lost and found items, searching item listings, and managing claims. MongoDB stores users, items, and claims. Authentication uses JWT bearer tokens.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Requirements
 
-## Description
+- Node.js 20 or newer
+- npm
+- MongoDB (local or hosted)
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
+## Installation
 
 ```bash
-$ npm install
+npm install
+Copy-Item .env.example .env
 ```
 
-## Compile and run the project
+Set the values in `.env` before starting the API. `MONGODB_URI` and `JWT_SECRET` are required. Use a long, random JWT secret and a separate long, random admin setup token.
+
+```env
+PORT=3000
+MONGODB_URI=mongodb://127.0.0.1:27017/findit
+JWT_SECRET=replace-with-a-long-random-secret
+ADMIN_SETUP_TOKEN=replace-with-another-random-secret-at-least-32-characters
+# Optional NestJS Observe credentials:
+OBSERVE_APP_KEY=
+OBSERVE_APP_SECRET=
+```
+
+Keep `.env` private; it is ignored by Git. Do not commit real credentials.
+
+## Run the API
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+npm run start:dev
 ```
 
-## Run tests
+The API listens on `http://localhost:3000` by default. Interactive Swagger documentation is at `http://localhost:3000/api`.
+
+## Features
+
+- User registration, login, and JWT authentication
+- First-admin setup protected by `ADMIN_SETUP_TOKEN`
+- Lost/found item creation, filtering, text search, sorting, and pagination
+- Item changes restricted to the owner or an admin
+- Claims visible to the claimant, item owner, or admin
+- Claim approval and rejection; approving one claim marks its item claimed and rejects other pending claims
+- User profile access restricted to the user or an admin
+- Input validation and password hashing
+
+## API usage
+
+### Register a user
+
+```http
+POST /auth/register
+Content-Type: application/json
+
+{"fullName":"Amina Ben Salah","email":"amina@example.com","password":"a-long-password"}
+```
+
+New registrations always receive the `USER` role.
+
+### Set up the first admin
+
+Configure `ADMIN_SETUP_TOKEN`, then call this endpoint once. The endpoint refuses setup if an admin already exists.
+
+```http
+POST /auth/admin/setup
+Content-Type: application/json
+
+{"fullName":"FindIt Admin","email":"admin@example.com","password":"another-long-password","setupToken":"your-configured-32-character-or-longer-token"}
+```
+
+### Log in
+
+```http
+POST /auth/login
+Content-Type: application/json
+
+{"email":"amina@example.com","password":"a-long-password"}
+```
+
+Use the returned `access_token` as `Authorization: Bearer <token>` for protected routes. Swagger's **Authorize** button accepts the token.
+
+### Items
+
+| Method | Route | Access |
+| --- | --- | --- |
+| `POST` | `/items` | Authenticated; creates item for current user |
+| `GET` | `/items` | Authenticated; supports `search`, `category`, `type`, `status`, `sort`, `page`, `limit` |
+| `GET` | `/items/:id` | Authenticated |
+| `PATCH` | `/items/:id` | Item owner or admin |
+| `DELETE` | `/items/:id` | Item owner or admin |
+
+Create item example:
+
+```json
+{
+  "title": "Blue backpack",
+  "description": "Blue backpack with a small notebook inside",
+  "category": "Bags",
+  "type": "LOST",
+  "location": "Main library"
+}
+```
+
+Query example: `GET /items?search=backpack&type=LOST&sort=newest&page=1&limit=10`.
+
+### Claims
+
+| Method | Route | Access |
+| --- | --- | --- |
+| `POST` | `/claims` | Authenticated; claim another user's open item |
+| `GET` | `/claims` | Claimant or item owner's claims; admin sees all |
+| `GET` | `/claims/:id` | Claimant, item owner, or admin |
+| `PATCH` | `/claims/:id` | Item owner or admin; set `APPROVED` or `REJECTED` |
+| `DELETE` | `/claims/:id` | Claimant, item owner, or admin |
+
+Claim example:
+
+```json
+{"itemId":"507f1f77bcf86cd799439011","description":"I can identify the notebook inside the bag."}
+```
+
+Process a claim with `{"status":"APPROVED"}` or `{"status":"REJECTED"}`.
+
+### Users
+
+| Method | Route | Access |
+| --- | --- | --- |
+| `POST` | `/users` | Admin |
+| `GET` | `/users` | Admin |
+| `GET` | `/users/:id` | Own profile or admin |
+| `PATCH` | `/users/:id` | Own profile or admin |
+| `DELETE` | `/users/:id` | Admin |
+
+Swagger documents request bodies, query parameters, responses, and common errors for the API routes.
+
+## Tests and quality checks
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm test
+npm run test:e2e
+npm run build
+npm run lint
 ```
 
-## Deployment
+The unit tests use mocked database models and do not require MongoDB. The e2e suite currently checks the root health response.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+## Scripts
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+- `npm run start:dev` — start with file watching
+- `npm run build` — compile the application
+- `npm test` — run unit tests
+- `npm run test:e2e` — run end-to-end tests
+- `npm run lint` — lint source and tests
 
 ## Observability
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
-
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
-
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
-
-This project is already instrumented. To connect it, run this and approve the code it prints at [observe.nestjs.com/link](https://observe.nestjs.com/link) - signing up for free if you have no account:
-
-```bash
-$ npx @nestjs/observe link
-```
-
-It writes the app key and secret into `.env` and makes every `nest start` script (`start`, `start:dev`, `start:debug`) load it. In production, set `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment instead.
-
-Or do it by hand: create an application and an API key at [observe.nestjs.com](https://observe.nestjs.com), and set the pair as `OBSERVE_APP_KEY` and `OBSERVE_APP_SECRET` in the environment the app runs in.
-
-The free plan needs no payment details and covers 300,000 events a month. You can also browse the [live demo](https://www.observe-demo.nestjs.com/dashboard) first - the whole dashboard over a busy service's data, with nothing to install.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+NestJS Observe is integrated. Run `npx @nestjs/observe link` and approve the browser prompt to populate the Observe credentials in `.env`. The API also works without Observe linked.

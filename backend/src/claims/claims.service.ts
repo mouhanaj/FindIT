@@ -64,10 +64,11 @@ export class ClaimsService {
       );
     }
 
-    return this.claimModel.create({
-      ...createClaimDto,
-      userId: new Types.ObjectId(userId),
-    });
+    return this.claimModel.create(
+      Object.assign({}, createClaimDto, {
+        userId: new Types.ObjectId(userId),
+      }),
+    );
   }
 
   // Get all claims visible to the current user

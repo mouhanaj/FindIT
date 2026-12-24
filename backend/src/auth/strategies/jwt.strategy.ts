@@ -8,7 +8,13 @@ import { ConfigService } from '@nestjs/config';
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(configService: ConfigService) {
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: (request) => {
+        const token = ExtractJwt.fromAuthHeaderAsBearerToken()(request);
+        if (!token) return null;
+
+        // Swagger users sometimes paste the JSON string including its quotes.
+        return token.trim().replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
+      },
       ignoreExpiration: false,
       secretOrKey: configService.get<string>('JWT_SECRET')!,
     });
