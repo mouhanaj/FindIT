@@ -87,10 +87,11 @@ export class ClaimsController {
   }
 
   @Delete(':id')
-  @ApiOperation({ summary: 'Delete a claim as its claimant, item owner or an admin' })
+  @ApiOperation({ summary: 'Withdraw a pending claim; admins can delete any claim' })
   @ApiResponse({ status: 200, description: 'Deletion confirmation.' })
   @ApiResponse({ status: 403, description: 'Claim is not deletable by this user.' })
-  @ApiResponse({ status: 404, description: 'Claim or item not found.' })
+  @ApiResponse({ status: 404, description: 'Claim not found.' })
+  @ApiResponse({ status: 409, description: 'Claim already processed.' })
   remove(
     @Param('id') id: string,
     @CurrentUser() user: any,

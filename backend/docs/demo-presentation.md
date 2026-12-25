@@ -46,4 +46,4 @@ FindIt is a REST API for lost and found reports. Users can search listings and s
 
 ## Closing
 
-FindIt demonstrates the core lost-and-found workflow with searchable listings, ownership-aware claims, and role-based access. The API has unit and e2e checks and can be extended with a frontend, notifications, and deployment monitoring.
+FindIt demonstrates the core lost-and-found workflow with searchable listings, ownership-aware claims, and role-based access. The API has unit and e2e checks and can be extended with notifications, picture uploads, and deployment monitoring.

@@ -3,11 +3,14 @@ import { UsersService } from './users.service.js';
 
 describe('UsersService', () => {
   const model = { findOne: vi.fn(), create: vi.fn(), find: vi.fn(), countDocuments: vi.fn(), findById: vi.fn(), findByIdAndUpdate: vi.fn(), findByIdAndDelete: vi.fn() };
+  const items = { find: vi.fn(), deleteMany: vi.fn(), updateMany: vi.fn() };
+  const claims = { find: vi.fn(), deleteMany: vi.fn() };
+  const result = (value: unknown) => ({ select: vi.fn().mockReturnThis(), exec: vi.fn().mockResolvedValue(value) });
   let service: UsersService;
 
   beforeEach(() => {
     vi.resetAllMocks();
-    service = new UsersService(Object.assign(function () {}, model) as any);
+    service = new UsersService(Object.assign(function () {}, model) as any, items as any, claims as any);
   });
 
   it('creates a normalized user and removes the password from the result', async () => {
@@ -48,9 +51,14 @@ describe('UsersService', () => {
     await expect(service.update('507f1f77bcf86cd799439011', {} as any)).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  it('deletes a user or reports it missing', async () => {
+  it('deletes a user with their content or reports it missing', async () => {
+    items.find.mockReturnValue(result([{ _id: 'item-1' }]));
+    claims.find.mockReturnValue(result([{ itemId: 'item-2' }]));
+    for (const fn of [items.deleteMany, items.updateMany, claims.deleteMany]) fn.mockReturnValue(result({}));
     model.findByIdAndDelete.mockResolvedValue({ _id: '507f1f77bcf86cd799439011' });
     await expect(service.remove('507f1f77bcf86cd799439011')).resolves.toEqual({ message: 'User deleted successfully' });
+    expect(items.deleteMany).toHaveBeenCalledWith({ userId: '507f1f77bcf86cd799439011' });
+    expect(items.updateMany).toHaveBeenCalledWith({ _id: { $in: ['item-2'] }, status: 'CLAIMED' }, { $set: { status: 'OPEN' } });
     model.findByIdAndDelete.mockResolvedValue(null);
     await expect(service.remove('507f1f77bcf86cd799439011')).rejects.toBeInstanceOf(NotFoundException);
   });

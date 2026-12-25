@@ -23,6 +23,14 @@ import {
   ClaimStatus,
 } from './entities/claim.entity.js';
 
+type Person = { _id: Types.ObjectId; fullName: string; email?: string };
+
+type ClaimWithDetails = Omit<Claim, 'userId' | 'itemId'> & {
+  _id: Types.ObjectId;
+  userId: Person | null;
+  itemId: (Omit<Item, 'userId'> & { userId: Person | null }) | null;
+};
+
 @Injectable()
 export class ClaimsService {
   constructor(
@@ -64,11 +72,19 @@ export class ClaimsService {
       );
     }
 
-    return this.claimModel.create(
-      Object.assign({}, createClaimDto, {
-        userId: new Types.ObjectId(userId),
-      }),
-    );
+    try {
+      return await this.claimModel.create(
+        Object.assign({}, createClaimDto, {
+          userId: new Types.ObjectId(userId),
+        }),
+      );
+    } catch (error) {
+      // Unique index on (itemId, userId): two identical requests at once
+      if ((error as { code?: number }).code === 11000) {
+        throw new ConflictException('You have already claimed this item');
+      }
+      throw error;
+    }
   }
 
   // Get all claims visible to the current user
@@ -78,12 +94,7 @@ export class ClaimsService {
     }
 
     if (role === 'ADMIN') {
-      return this.claimModel
-        .find()
-        .populate('userId', 'fullName email')
-        .populate('itemId')
-        .sort({ createdAt: -1 })
-        .exec();
+      return this.findWithDetails({});
     }
 
     const userObjectId = new Types.ObjectId(userId);
@@ -95,16 +106,42 @@ export class ClaimsService {
 
     const itemIds = userItems.map((item) => item._id);
 
+    const claims = await this.findWithDetails({
+      $or: [
+        { userId: userObjectId },
+        { itemId: { $in: itemIds } },
+      ],
+    });
+
+    // The claimant gets the owner's e-mail only once the claim is approved.
+    // Copies, because populate shares one owner object between claims.
+    return claims.map((claim) => {
+      const owner = claim.itemId?.userId;
+      if (
+        !claim.itemId ||
+        !owner ||
+        claim.status === ClaimStatus.APPROVED ||
+        owner._id.toString() === userId
+      ) {
+        return claim;
+      }
+
+      const { email: _email, ...publicOwner } = owner;
+      return { ...claim, itemId: { ...claim.itemId, userId: publicOwner } };
+    });
+  }
+
+  // Claims with their claimant, item and item owner
+  private findWithDetails(filter: Record<string, unknown>) {
     return this.claimModel
-      .find({
-        $or: [
-          { userId: userObjectId },
-          { itemId: { $in: itemIds } },
-        ],
-      })
+      .find(filter)
       .populate('userId', 'fullName email')
-      .populate('itemId')
+      .populate({
+        path: 'itemId',
+        populate: { path: 'userId', select: 'fullName email' },
+      })
       .sort({ createdAt: -1 })
+      .lean<ClaimWithDetails[]>()
       .exec();
   }
 
@@ -186,16 +223,37 @@ export class ClaimsService {
       );
     }
 
-    if (updateClaimDto.status === ClaimStatus.APPROVED) {
-      if (item.status !== ItemStatus.OPEN) {
+    const isApproval = updateClaimDto.status === ClaimStatus.APPROVED;
+
+    if (isApproval) {
+      // Check and change in one operation: only one approval can win
+      const claimedItem = await this.itemModel.findOneAndUpdate(
+        { _id: item._id, status: ItemStatus.OPEN },
+        { $set: { status: ItemStatus.CLAIMED } },
+      );
+
+      if (!claimedItem) {
         throw new ConflictException(
           'This item is no longer available',
         );
       }
+    }
 
-      item.status = ItemStatus.CLAIMED;
-      await item.save();
+    const processedClaim = await this.claimModel.findOneAndUpdate(
+      { _id: claim._id, status: ClaimStatus.PENDING },
+      { $set: { status: updateClaimDto.status } },
+      { returnDocument: 'after' },
+    );
 
+    if (!processedClaim) {
+      // Withdrawn or processed in the meantime: give the item back
+      if (isApproval) await this.reopenItem(item._id);
+      throw new ConflictException(
+        'This claim has already been processed',
+      );
+    }
+
+    if (isApproval) {
       // Reject all other pending claims for this item
       await this.claimModel
         .updateMany(
@@ -213,10 +271,14 @@ export class ClaimsService {
         .exec();
     }
 
-    claim.status = updateClaimDto.status;
-    await claim.save();
+    return processedClaim;
+  }
 
-    return claim;
+  private async reopenItem(itemId: Types.ObjectId) {
+    await this.itemModel.updateOne(
+      { _id: itemId, status: ItemStatus.CLAIMED },
+      { $set: { status: ItemStatus.OPEN } },
+    );
   }
 
   // Delete a claim
@@ -233,13 +295,9 @@ export class ClaimsService {
 
     const item = await this.itemModel.findById(claim.itemId);
 
-    if (!item) {
-      throw new NotFoundException('Item not found');
-    }
-
     const isAdmin = role === 'ADMIN';
     const isClaimOwner = claim.userId.toString() === userId;
-    const isItemOwner = item.userId.toString() === userId;
+    const isItemOwner = item?.userId.toString() === userId;
 
     if (!isAdmin && !isClaimOwner && !isItemOwner) {
       throw new ForbiddenException(
@@ -247,7 +305,16 @@ export class ClaimsService {
       );
     }
 
+    // Otherwise a rejected user could delete the claim and submit it again
+    if (!isAdmin && item && claim.status !== ClaimStatus.PENDING) {
+      throw new ConflictException('Only pending claims can be withdrawn');
+    }
+
     await this.claimModel.findByIdAndDelete(id);
+
+    if (item && claim.status === ClaimStatus.APPROVED) {
+      await this.reopenItem(item._id);
+    }
 
     return {
       message: 'Claim deleted successfully',

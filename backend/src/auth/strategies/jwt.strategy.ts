@@ -1,12 +1,16 @@
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
+import { UsersService } from '../../users/users.service.js';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(configService: ConfigService) {
+  constructor(
+    configService: ConfigService,
+    private readonly usersService: UsersService,
+  ) {
     super({
       jwtFromRequest: (request) => {
         const token = ExtractJwt.fromAuthHeaderAsBearerToken()(request);
@@ -25,10 +29,17 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     email: string;
     role: string;
   }) {
+    // Read the account again: a token outlives a deleted user or a changed role
+    const user = await this.usersService.findActiveById(payload.sub);
+
+    if (!user) {
+      throw new UnauthorizedException('This account no longer exists');
+    }
+
     return {
-      userId: payload.sub,
-      email: payload.email,
-      role: payload.role,
+      userId: user._id.toString(),
+      email: user.email,
+      role: user.role,
     };
   }
 }

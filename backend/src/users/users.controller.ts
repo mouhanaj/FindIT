@@ -9,11 +9,14 @@ import {
   Delete,
   UseGuards,
   ForbiddenException,
+  ConflictException,
+  Query,
 } from '@nestjs/common';
 
 import { UsersService } from './users.service.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
+import { QueryUsersDto } from './dto/query-users.dto.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
@@ -44,8 +47,8 @@ export class UsersController {
   @ApiResponse({ status: 200, description: 'Paginated user list.' })
   @ApiResponse({ status: 403, description: 'Admin role required.' })
   @Roles(UserRole.ADMIN)
-  findAll() {
-    return this.usersService.findAll();
+  findAll(@Query() query: QueryUsersDto) {
+    return this.usersService.findAll(query.page, query.limit);
   }
 
   
@@ -89,11 +92,20 @@ update(
 
   // ADMIN only
   @Delete(':id')
-  @ApiOperation({ summary: 'Delete a user as an admin' })
+  @ApiOperation({ summary: 'Delete a user with their items and claims as an admin' })
   @ApiResponse({ status: 200, description: 'Deletion confirmation.' })
   @ApiResponse({ status: 403, description: 'Admin role required.' })
+  @ApiResponse({ status: 409, description: 'Admins cannot delete their own account.' })
   @Roles(UserRole.ADMIN)
-  remove(@Param('id') id: string) {
+  remove(
+    @Param('id') id: string,
+    @CurrentUser() user: { userId: string; role: string },
+  ) {
+    // Without this, deleting the only admin would reopen /auth/admin/setup
+    if (user.userId === id) {
+      throw new ConflictException('You cannot delete your own admin account');
+    }
+
     return this.usersService.remove(id);
   }
 }

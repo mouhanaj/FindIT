@@ -4,6 +4,7 @@ import {
   IsString,
   IsEnum,
   IsInt,
+  IsMongoId,
   Min,
   Max,
 } from 'class-validator';
@@ -26,6 +27,16 @@ export class QueryItemsDto {
   @IsString()
   category?: string;
 
+  @ApiPropertyOptional({ description: 'Case-insensitive partial location match' })
+  @IsOptional()
+  @IsString()
+  location?: string;
+
+  @ApiPropertyOptional({ description: 'Only items posted by this user ID' })
+  @IsOptional()
+  @IsMongoId()
+  userId?: string;
+
   @ApiPropertyOptional({ enum: ItemType })
   @IsOptional()
   @IsEnum(ItemType)
@@ -42,13 +53,13 @@ export class QueryItemsDto {
   sort?: 'newest' | 'oldest' = 'newest';
 
   @ApiPropertyOptional({ minimum: 1, default: 1 })
-  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 10 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   page?: number = 1;
 
+  @ApiPropertyOptional({ minimum: 1, maximum: 100, default: 10 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()

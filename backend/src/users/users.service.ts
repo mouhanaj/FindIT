@@ -13,12 +13,20 @@ import * as bcrypt from 'bcrypt';
 import { User, UserDocument, UserRole } from './schemas/user.schema.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { UpdateUserDto } from './dto/update-user.dto.js';
+import { Item, ItemStatus } from '../items/schemas/item.schema.js';
+import { Claim, ClaimStatus } from '../claims/entities/claim.entity.js';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
+
+    @InjectModel(Item.name)
+    private readonly itemModel: Model<Item>,
+
+    @InjectModel(Claim.name)
+    private readonly claimModel: Model<Claim>,
   ) {}
 
 
@@ -30,6 +38,12 @@ export class UsersService {
       .exec();
   }
 
+
+  // Used on every authenticated request: null when the account no longer exists
+  async findActiveById(id: string) {
+    if (!/^[a-fA-F0-9]{24}$/.test(id)) return null;
+    return this.userModel.findById(id).exec();
+  }
 
   // CREATE USER
   async create(createUserDto: CreateUserDto) {
@@ -156,7 +170,7 @@ export class UsersService {
           id,
           updateUserDto,
           {
-            new: true,
+            returnDocument: 'after',
             runValidators: true,
           },
         )
@@ -188,8 +202,37 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
 
+    await this.removeUserContent(user._id);
+
     return {
       message: 'User deleted successfully',
     };
+  }
+
+  // Delete the user's items and claims, so nothing points to a missing account
+  private async removeUserContent(userId: UserDocument['_id']) {
+    const items = await this.itemModel.find({ userId }).select('_id').exec();
+    const approvedClaims = await this.claimModel
+      .find({ userId, status: ClaimStatus.APPROVED })
+      .select('itemId')
+      .exec();
+
+    await this.claimModel
+      .deleteMany({
+        $or: [{ userId }, { itemId: { $in: items.map((item) => item._id) } }],
+      })
+      .exec();
+    await this.itemModel.deleteMany({ userId }).exec();
+
+    // Items waiting to be handed to this user become available again
+    await this.itemModel
+      .updateMany(
+        {
+          _id: { $in: approvedClaims.map((claim) => claim.itemId) },
+          status: ItemStatus.CLAIMED,
+        },
+        { $set: { status: ItemStatus.OPEN } },
+      )
+      .exec();
   }
 }

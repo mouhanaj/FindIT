@@ -20,7 +20,7 @@ describe('ItemsController', () => {
   it('creates an item for the authenticated user', () => {
     const dto = { title: 'Keys' } as any;
     service.create.mockReturnValue('created');
-    expect(controller.create(dto, { userId: 'user-1' })).toBe('created');
+    expect(controller.create(dto, { userId: 'user-1', role: 'USER' })).toBe('created');
     expect(service.create).toHaveBeenCalledWith(dto, 'user-1');
   });
 

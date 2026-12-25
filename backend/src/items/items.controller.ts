@@ -40,6 +40,8 @@ export class ItemsController {
 
   @ApiQuery({ name: 'search', required: false })
 @ApiQuery({ name: 'category', required: false })
+@ApiQuery({ name: 'location', required: false })
+@ApiQuery({ name: 'userId', required: false })
 @ApiQuery({ name: 'type', required: false, enum: ['LOST', 'FOUND'] })
 @ApiQuery({ name: 'status', required: false, enum: ['OPEN', 'CLAIMED', 'RESOLVED'] })
 @ApiQuery({ name: 'sort', required: false, enum: ['newest', 'oldest'] })
@@ -66,6 +68,7 @@ findAll(@Query() queryItemsDto: QueryItemsDto) {
   @ApiOperation({ summary: 'Update an item as its owner or an admin' })
   @ApiResponse({ status: 200, description: 'Updated item.' })
   @ApiResponse({ status: 403, description: 'Only the owner or an admin can update this item.' })
+  @ApiResponse({ status: 409, description: 'Status transition not allowed.' })
   @ApiResponse({ status: 404, description: 'Item not found.' })
   update(
     @Param('id') id: string,
@@ -76,7 +79,7 @@ findAll(@Query() queryItemsDto: QueryItemsDto) {
   }
 
   @Delete(':id')
-  @ApiOperation({ summary: 'Delete an item as its owner or an admin' })
+  @ApiOperation({ summary: 'Delete an item and its claims as its owner or an admin' })
   @ApiResponse({ status: 200, description: 'Deletion confirmation.' })
   @ApiResponse({ status: 403, description: 'Only the owner or an admin can delete this item.' })
   @ApiResponse({ status: 404, description: 'Item not found.' })

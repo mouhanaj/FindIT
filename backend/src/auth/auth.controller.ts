@@ -1,13 +1,16 @@
 
-import { Controller, Post, Body } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { AuthService } from './auth.service.js';
 import { LoginDto } from './dto/login.dto.js';
 import { CreateUserDto } from '../users/dto/create-user.dto.js';
 import { AdminSetupDto } from './dto/admin-setup.dto.js';
 
 @Controller('auth')
+@UseGuards(ThrottlerGuard)
 @ApiTags('auth')
+@ApiResponse({ status: 429, description: 'Too many attempts; retry in a minute.' })
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 

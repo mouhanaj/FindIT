@@ -1,4 +1,4 @@
-import { ForbiddenException } from '@nestjs/common';
+import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { UsersController } from './users.controller.js';
 import { UsersService } from './users.service.js';
 
@@ -17,8 +17,11 @@ describe('UsersController', () => {
     service.findAll.mockReturnValue('users');
     service.remove.mockReturnValue('removed');
     expect(controller.create(createDto)).toBe('created');
-    expect(controller.findAll()).toBe('users');
-    expect(controller.remove('user-2')).toBe('removed');
+    const admin = { userId: 'admin-1', role: 'ADMIN' };
+    expect(controller.findAll({ page: 2, limit: 5 })).toBe('users');
+    expect(controller.remove('user-2', admin)).toBe('removed');
+    expect(() => controller.remove('admin-1', admin)).toThrow(ConflictException);
+    expect(service.findAll).toHaveBeenCalledWith(2, 5);
     expect(service.create).toHaveBeenCalledWith(createDto);
     expect(service.remove).toHaveBeenCalledWith('user-2');
   });
